@@ -201,6 +201,18 @@ class BedJetConnectionSensorEntity(BedJetEntity, SensorEntity):
         )
 
     @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Keep this entity (and its BLE link) in place when its id changes.
+
+        Home Assistant 2026.11 renames an entity in place only when the
+        class opts in with this hook; otherwise it removes and re-adds it.
+        Nothing here is keyed on the entity id (the allocation callback and
+        coordinator listener are id-agnostic), so there is nothing to
+        re-key. The hook only exists on 2026.11+; earlier cores never call it.
+        """
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
     def _async_allocations_changed(self, _allocations) -> None:
         """Re-read the authoritative allocation set and republish.
 

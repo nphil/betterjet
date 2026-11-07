@@ -16,6 +16,9 @@
       "connectable": true
     }
   ],
+  "categories": [
+    "climate"
+  ],
   "codeowners": [
     "@nphil"
   ],
@@ -33,5 +36,5 @@
     "bluetooth_adapters",
     "habluetooth"
   ],
-  "version": "1.8.3"
+  "version": "1.8.4"
 }

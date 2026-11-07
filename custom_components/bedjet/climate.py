@@ -29,6 +29,11 @@ _LOGGER = logging.getLogger(__name__)
 MIN_TEMP_C = 19.0
 MAX_TEMP_C = 43.0
 
+# Home Assistant 2026.11 renamed the climate temperature members with a
+# ``native_`` prefix and warns on the old names (removed in 2027.11); releases
+# before that only know the old names. Use whichever this core understands.
+_NATIVE_TEMPERATURES = hasattr(ClimateEntity, "native_temperature_unit")
+
 PRESET_NONE = "none"
 PRESET_TURBO = "Turbo"
 PRESET_EXTENDED_HEAT = "Extended Heat"
@@ -102,7 +107,10 @@ class BedJetClimateEntity(BedJetEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_OFF
         | ClimateEntityFeature.TURN_ON
     )
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if _NATIVE_TEMPERATURES:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     # Whole-degree display: native unit is Celsius, so ClimateEntity's
     # unit-based default (PRECISION_TENTHS for Celsius) would otherwise show
     # 0.5C steps the user does not want - see temperature.py for how the
@@ -136,6 +144,20 @@ class BedJetClimateEntity(BedJetEntity, ClimateEntity):
         state = self.coordinator.data
         return state is not None and state.mode is BedJetMode.STANDBY
 
+    def _set_current_temperature(self, value: float | None) -> None:
+        """Store the current temperature under the name this core reads."""
+        if _NATIVE_TEMPERATURES:
+            self._attr_native_current_temperature = value
+        else:
+            self._attr_current_temperature = value
+
+    def _set_target_temperature(self, value: float | None) -> None:
+        """Store the target temperature under the name this core reads."""
+        if _NATIVE_TEMPERATURES:
+            self._attr_native_target_temperature = value
+        else:
+            self._attr_target_temperature = value
+
     @callback
     def _async_update_attrs(self) -> None:
         """Handle updating _attr values."""
@@ -147,8 +169,8 @@ class BedJetClimateEntity(BedJetEntity, ClimateEntity):
         # quantum (round(24.5) == 24 but round(25.0) == 25) - see
         # temperature.py. target_temp_c is a setpoint the user chose, so it
         # is reported exactly as the device confirms it, never quantized.
-        self._attr_current_temperature = self._quantizer.push(state.actual_temp_c)
-        self._attr_target_temperature = state.target_temp_c
+        self._set_current_temperature(self._quantizer.push(state.actual_temp_c))
+        self._set_target_temperature(state.target_temp_c)
         self._attr_fan_mode = f"{state.fan_percent}%"
         self._attr_hvac_mode = MODE_TO_HVAC_MODE.get(state.mode, HVACMode.OFF)
         self._attr_preset_mode = MODE_TO_PRESET.get(state.mode, PRESET_NONE)
@@ -158,7 +180,7 @@ class BedJetClimateEntity(BedJetEntity, ClimateEntity):
                 # Still in standby, so the device is still streaming its old
                 # target: keep showing what the user asked for instead of
                 # snapping the thermostat card back.
-                self._attr_target_temperature = self._deferred_target_c
+                self._set_target_temperature(self._deferred_target_c)
             else:
                 # The unit left standby without going through this entity
                 # (phone app, the fan entity, a memory preset, a biorhythm
@@ -244,7 +266,7 @@ class BedJetClimateEntity(BedJetEntity, ClimateEntity):
             return
         if self._in_standby:
             self._deferred_target_c = temperature
-            self._attr_target_temperature = temperature
+            self._set_target_temperature(temperature)
             self.async_write_ha_state()
             _LOGGER.debug(
                 "%s: deferring target %.1fC until the unit leaves standby",
