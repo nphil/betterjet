@@ -156,3 +156,15 @@ def test_preferred_scanner_without_a_free_slot_falls_back_to_default() -> None:
     backend = select(entry, manager)
 
     assert backend is DEFAULT_BACKEND
+
+
+def test_default_fallback_landing_on_preferred_scanner_reports_preferred_used() -> None:
+    entry = make_entry("default-scanner")
+    busy_scanner = FakeScanner("default-scanner", connectable=False)
+    manager = FakeManager([FakeScannerDevice(busy_scanner)])
+    choices: list[tuple[str, bool]] = []
+
+    backend = select(entry, manager, on_choice=lambda name, used: choices.append((name, used)))
+
+    assert backend is DEFAULT_BACKEND
+    assert choices == [("default-scanner", True)]
